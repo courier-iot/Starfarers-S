@@ -18,6 +18,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +53,7 @@ private fun gearEffect(g: Gear): String = when (g.slot) {
 fun CrewScreen(vm: GameViewModel) {
     val s = vm.state
     var selectedGear by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(s.newLoot) { if (s.newLoot) vm.markLootSeen() }
 
     Column(
         Modifier
@@ -221,13 +223,22 @@ private fun MemberDetails(vm: GameViewModel, s: GameState, i: Int) {
         Dim("Tap equipped gear to move it to the cargo hold.", Modifier.padding(top = 2.dp))
         Spacer(Modifier.height(6.dp))
         val lc = Calc.levelCost(s, i)
-        NeonButton(
-            "LEVEL UP",
-            sub = "◈ ${fmt(lc)}",
-            color = Neon.Green,
-            enabled = s.data >= lc,
-            modifier = Modifier.fillMaxWidth(),
-        ) { vm.levelUp(i) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            NeonButton(
+                "LEVEL UP",
+                sub = "◈ ${fmt(lc)}",
+                color = Neon.Green,
+                enabled = s.data >= lc,
+                modifier = Modifier.weight(2f),
+            ) { vm.levelUp(i) }
+            NeonButton(
+                "MAX",
+                sub = "all ◈",
+                color = Neon.Green,
+                enabled = s.data >= lc,
+                modifier = Modifier.weight(1f),
+            ) { vm.levelUpMax(i) }
+        }
     }
 }
 

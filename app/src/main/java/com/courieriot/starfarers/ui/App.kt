@@ -1,6 +1,7 @@
 package com.courieriot.starfarers.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,8 +9,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -18,19 +22,28 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.courieriot.starfarers.GameViewModel
+import com.courieriot.starfarers.game.CREW
 import com.courieriot.starfarers.game.Calc
 import com.courieriot.starfarers.game.GameState
 import com.courieriot.starfarers.game.OfflineReport
+import com.courieriot.starfarers.game.RESEARCH
+import com.courieriot.starfarers.game.TUTORIAL
 import com.courieriot.starfarers.game.fmt
 import com.courieriot.starfarers.game.fmtTime
 
@@ -44,22 +57,58 @@ private val TABS = listOf(
     TabDef("✺", "NOVA"),
 )
 
+private fun crewAlert(s: GameState): Boolean =
+    s.newLoot || s.crew.indices.any { s.crew[it].unlocked && s.data >= Calc.levelCost(s, it) } ||
+        CREW.indices.any { !s.crew[it].unlocked && s.credits >= CREW[it].unlockCost }
+
+private fun labAlert(s: GameState): Boolean = RESEARCH.any {
+    Calc.r(s, it.id) < it.max && Calc.researchUnlocked(s, it) && s.data >= Calc.researchCost(s, it)
+}
+
 @Composable
 fun App(vm: GameViewModel) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var showSettings by remember { mutableStateOf(false) }
     val s = vm.state
+
+    val view = LocalView.current
+    val keepAwake = vm.settings.keepAwake
+    DisposableEffect(keepAwake) {
+        view.keepScreenOn = keepAwake
+        onDispose { view.keepScreenOn = false }
+    }
 
     Scaffold(
         containerColor = Neon.Bg,
-        topBar = { ResourceBar(s) },
+        topBar = { ResourceBar(s) { showSettings = true } },
         bottomBar = {
             NavigationBar(containerColor = Neon.Panel) {
                 TABS.forEachIndexed { i, t ->
+                    val alert = when (i) {
+                        2 -> crewAlert(s)
+                        3 -> labAlert(s)
+                        4 -> Calc.chipsOnReset(s) >= 1
+                        else -> false
+                    }
                     NavigationBarItem(
                         selected = tab == i,
                         onClick = { tab = i },
-                        icon = { Text(t.glyph, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
-                        label = { Text(t.label, fontSize = 10.sp) },
+                        icon = {
+                            Box {
+                                Text(t.glyph, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                if (alert && tab != i) {
+                                    Box(
+                                        Modifier
+                                            .align(Alignment.TopEnd)
+                                            .offset(x = 7.dp, y = (-2).dp)
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(Neon.Magenta),
+                                    )
+                                }
+                            }
+                        },
+                        label = { Text(t.label, fontSize = 10.sp, maxLines = 1) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Neon.Cyan,
                             selectedTextColor = Neon.Cyan,
@@ -84,11 +133,29 @@ fun App(vm: GameViewModel) {
         }
     }
 
-    vm.offline?.let { OfflineDialog(it) { vm.dismissOffline() } }
+    val off = vm.offline
+    if (off != null) {
+        OfflineDialog(off) { vm.dismissOffline() }
+    } else if (vm.tutorialActive) {
+        val step = TUTORIAL[vm.settings.tutorialStep]
+        LaunchedEffect(vm.settings.tutorialStep) { tab = step.tab }
+        TutorialDialog(
+            title = step.title,
+            body = step.body,
+            index = vm.settings.tutorialStep,
+            count = TUTORIAL.size,
+            onNext = { vm.nextTutorial() },
+            onSkip = { vm.skipTutorial() },
+        )
+    }
+
+    if (showSettings) {
+        SettingsDialog(vm) { showSettings = false }
+    }
 }
 
 @Composable
-private fun ResourceBar(s: GameState) {
+private fun ResourceBar(s: GameState, onSettings: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -96,7 +163,7 @@ private fun ResourceBar(s: GameState) {
             .statusBarsPadding(),
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -107,6 +174,16 @@ private fun ResourceBar(s: GameState) {
                 Text("◈ ${fmt(s.data)}", color = Neon.Green, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 if (s.chips > 0) Text("✧ ${fmt(s.chips.toDouble())}", color = Neon.Magenta, fontSize = 12.sp)
             }
+            Text(
+                "⚙",
+                color = Neon.Dim,
+                fontSize = 22.sp,
+                modifier = Modifier
+                    .padding(start = 8.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onSettings)
+                    .padding(8.dp),
+            )
         }
         if (s.overclockLeft > 0) {
             Text(
@@ -137,6 +214,37 @@ private fun OfflineDialog(r: OfflineReport, onDismiss: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 Dim("Your station and crew ran at ${(r.efficiency * 100).toInt()}% efficiency on autopilot.")
             }
+        },
+    )
+}
+
+@Composable
+private fun TutorialDialog(
+    title: String,
+    body: String,
+    index: Int,
+    count: Int,
+    onNext: () -> Unit,
+    onSkip: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = {},
+        containerColor = Neon.Panel,
+        title = { Text(title, color = Neon.Cyan, fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+        text = {
+            Column {
+                Text(body, color = Neon.Text, fontSize = 14.sp)
+                Spacer(Modifier.height(8.dp))
+                Dim("${index + 1} / $count")
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onNext) {
+                Text(if (index + 1 >= count) "LET'S FLY" else "NEXT", color = Neon.Cyan)
+            }
+        },
+        dismissButton = {
+            if (index + 1 < count) TextButton(onClick = onSkip) { Text("SKIP", color = Neon.Dim) }
         },
     )
 }

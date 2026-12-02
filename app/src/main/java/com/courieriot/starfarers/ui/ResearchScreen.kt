@@ -113,13 +113,22 @@ private fun ResearchNode(vm: GameViewModel, s: GameState, d: ResearchDef, color:
             }
             else -> {
                 val cost = Calc.researchCost(s, d)
-                NeonButton(
-                    "RESEARCH",
-                    sub = "◈ ${fmt(cost)}",
-                    color = color,
-                    enabled = s.data >= cost,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { vm.buyResearch(d.id) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    NeonButton(
+                        "RESEARCH",
+                        sub = "◈ ${fmt(cost)}",
+                        color = color,
+                        enabled = s.data >= cost,
+                        modifier = Modifier.weight(2f),
+                    ) { vm.buyResearch(d.id) }
+                    NeonButton(
+                        "MAX",
+                        sub = "all ◈",
+                        color = color,
+                        enabled = s.data >= cost,
+                        modifier = Modifier.weight(1f),
+                    ) { vm.buyResearchMax(d.id) }
+                }
             }
         }
     }

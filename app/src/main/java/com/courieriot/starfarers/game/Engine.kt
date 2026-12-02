@@ -6,6 +6,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sqrt
+import com.courieriot.starfarers.Fx
 import kotlin.random.Random
 
 /** Pure calculations derived from a GameState. */
@@ -206,16 +207,16 @@ object Logic {
     )
 
     // ----- Tick -----
-    fun tick(s: GameState, dt: Double, rnd: Random): GameState {
+    fun tick(s: GameState, dt: Double, rnd: Random, ev: MutableList<Fx>? = null): GameState {
         var st = earn(s, Calc.cps(s) * dt)
         st = st.copy(
             overclockLeft = max(0.0, st.overclockLeft - dt),
             overclockCd = max(0.0, st.overclockCd - dt),
         )
-        return battle(st, dt, rnd)
+        return battle(st, dt, rnd, ev)
     }
 
-    private fun battle(s: GameState, dt: Double, rnd: Random): GameState {
+    private fun battle(s: GameState, dt: Double, rnd: Random, ev: MutableList<Fx>?): GameState {
         if (s.respawn > 0) {
             val left = s.respawn - dt
             return if (left <= 0) resetFight(s) else s.copy(respawn = left)
@@ -223,13 +224,16 @@ object Logic {
         val dps = Calc.crewDps(s)
         if (dps <= 0) return s
         val ehp = s.enemyHp - dps * dt
-        if (ehp <= 0) return win(s, rnd)
+        if (ehp <= 0) return win(s, rnd, ev)
         val chp = min(s.crewHp, Calc.crewMaxHp(s)) - Calc.enemyDps(s.floor) * dt
-        if (chp <= 0) return lose(s)
+        if (chp <= 0) {
+            ev?.add(Fx.FAIL)
+            return lose(s)
+        }
         return s.copy(enemyHp = ehp, crewHp = chp)
     }
 
-    private fun win(s: GameState, rnd: Random): GameState {
+    private fun win(s: GameState, rnd: Random, ev: MutableList<Fx>?): GameState {
         val f = s.floor
         val boss = Calc.isBoss(f)
         val cr = Calc.raidCredits(s, f)
@@ -237,10 +241,14 @@ object Logic {
         var st = earn(s, cr).copy(data = s.data + da)
         if (boss || rnd.nextDouble() < Calc.dropChance(s)) {
             val g = rollGear(st, f, rnd)
-            st = addGear(st, g)
+            st = addGear(st, g).copy(newLoot = true)
             if (g.rarity >= 2 || boss) st = log(st, "Sector $f loot: ${RARITIES[g.rarity]} ${g.name}")
+            ev?.add(if (g.rarity >= 2) Fx.RARE else Fx.LOOT)
         }
-        if (boss) st = log(st, "Boss down! ${s.enemyName} in sector $f")
+        if (boss) {
+            st = log(st, "Boss down! ${s.enemyName} in sector $f")
+            ev?.add(Fx.BOSS)
+        }
         var push = st.push
         var farmWins = st.farmWins
         val nf: Int
@@ -374,6 +382,16 @@ object Logic {
         return s.copy(data = s.data - c, crew = s.crew.toMutableList().also { it[i] = m.copy(level = m.level + 1) })
     }
 
+    fun levelUpMax(s: GameState, i: Int): GameState? {
+        var st = levelUp(s, i) ?: return null
+        var n = 1
+        while (n < 1000) {
+            st = levelUp(st, i) ?: break
+            n++
+        }
+        return st
+    }
+
     fun equip(s: GameState, gearId: Long, memberIdx: Int): GameState? {
         val g = s.inventory.firstOrNull { it.id == gearId } ?: return null
         val m = s.crew[memberIdx]
@@ -416,7 +434,17 @@ object Logic {
         return s.copy(data = s.data - c, research = s.research + (id to lvl + 1))
     }
 
-    // ----- Ghost Protocol -----
+    fun buyResearchMax(s: GameState, id: String): GameState? {
+        var st = buyResearch(s, id) ?: return null
+        var n = 1
+        while (n < 100) {
+            st = buyResearch(st, id) ?: break
+            n++
+        }
+        return st
+    }
+
+    // ----- Supernova -----
     fun prestige(s: GameState): GameState? {
         val gain = Calc.chipsOnReset(s)
         if (gain < 1) return null

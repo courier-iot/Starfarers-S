@@ -1,6 +1,7 @@
 package com.courieriot.starfarers.game
 
 import android.content.Context
+import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -22,6 +23,22 @@ object SaveIO {
         val str = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null) ?: return null
         return try {
             fromJson(JSONObject(str))
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private const val CODE_PREFIX = "SFS1:"
+
+    fun exportCode(s: GameState): String =
+        CODE_PREFIX + Base64.encodeToString(toJson(s).toString().toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+
+    fun importCode(code: String): GameState? {
+        val trimmed = code.trim()
+        if (!trimmed.startsWith(CODE_PREFIX)) return null
+        return try {
+            val json = String(Base64.decode(trimmed.removePrefix(CODE_PREFIX), Base64.DEFAULT), Charsets.UTF_8)
+            fromJson(JSONObject(json))
         } catch (e: Exception) {
             null
         }

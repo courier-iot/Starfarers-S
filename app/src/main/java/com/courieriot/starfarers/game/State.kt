@@ -47,6 +47,7 @@ data class GameState(
     val overclockCd: Double = 0.0,
     val lastActive: Long = System.currentTimeMillis(),
     val log: List<String> = emptyList(),
+    val newLoot: Boolean = false,
 )
 
 data class TapResult(val value: Double, val crit: Boolean, val data: Double)

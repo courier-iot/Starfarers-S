@@ -4,6 +4,11 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.floor
 
+/** Global number style, set from Settings. */
+object NumStyle {
+    @Volatile var scientific: Boolean = false
+}
+
 private val SUFFIXES = listOf("K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc")
 
 fun fmt(v: Double): String {
@@ -15,6 +20,7 @@ fun fmt(v: Double): String {
         return if (a < 10 && a != floor(a)) sign + String.format(Locale.US, "%.1f", a)
         else sign + String.format(Locale.US, "%.0f", floor(a))
     }
+    if (NumStyle.scientific && a >= 1e6) return sign + String.format(Locale.US, "%.2e", a)
     var x = a
     var idx = -1
     while (x >= 1000 && idx < SUFFIXES.lastIndex) {
