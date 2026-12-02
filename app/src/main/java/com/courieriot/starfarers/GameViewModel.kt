@@ -148,6 +148,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun salvage(gearId: Long) = act { Logic.salvage(it, gearId) }
     fun salvageCommons() = act { Logic.salvageCommons(it) }
     fun togglePush() = act { Logic.togglePush(it) }
+    fun setJob(i: Int, job: Int) = act { Logic.setJob(it, i, job) }
+    fun setOre(i: Int, ore: Int) = act { Logic.setOre(it, i, ore) }
+    fun buyShipUp(id: String) = act(Fx.LEVEL) { Logic.buyShipUp(it, id) }
+    fun sellOre(o: Int) = act { Logic.sellOre(it, o) }
     fun buyResearch(id: String) = act(Fx.LEVEL) { Logic.buyResearch(it, id) }
     fun buyResearchMax(id: String) = act(Fx.LEVEL) { Logic.buyResearchMax(it, id) }
 

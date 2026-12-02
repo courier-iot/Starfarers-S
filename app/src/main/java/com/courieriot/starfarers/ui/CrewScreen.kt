@@ -37,6 +37,14 @@ import com.courieriot.starfarers.game.Calc
 import com.courieriot.starfarers.game.GameState
 import com.courieriot.starfarers.game.Gear
 import com.courieriot.starfarers.game.INV_MAX
+import com.courieriot.starfarers.game.JOB_DESC
+import com.courieriot.starfarers.game.JOB_FIGHT
+import com.courieriot.starfarers.game.JOB_MINE
+import com.courieriot.starfarers.game.JOB_NAMES
+import com.courieriot.starfarers.game.ORES
+import com.courieriot.starfarers.game.SYSTEMS
+import com.courieriot.starfarers.game.isGuardian
+import com.courieriot.starfarers.game.systemIndexFor
 import com.courieriot.starfarers.game.RARITIES
 import com.courieriot.starfarers.game.RARITY_COLOR
 import com.courieriot.starfarers.game.SLOT_NAMES
@@ -102,10 +110,12 @@ fun CrewScreen(vm: GameViewModel) {
 @Composable
 private fun BattlePanel(vm: GameViewModel, s: GameState) {
     val boss = Calc.isBoss(s.floor)
+    val sys = SYSTEMS[systemIndexFor(s.floor)]
     NeonPanel(border = if (boss) Neon.Magenta else Neon.Red) {
+        Text(sys.name.uppercase(), color = Color(sys.color), fontSize = 11.sp, letterSpacing = 2.sp)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "DEEP SPACE // SECTOR ${s.floor}" + if (boss) "  ☠ BOSS" else "",
+                "SECTOR ${s.floor}" + if (isGuardian(s.floor)) "  ☠ GUARDIAN" else if (boss) "  ☠ BOSS" else "",
                 color = if (boss) Neon.Magenta else Neon.Red,
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp,
@@ -125,7 +135,14 @@ private fun BattlePanel(vm: GameViewModel, s: GameState) {
         NeonBar(s.crewHp / cMax, Neon.Cyan)
         Dim("${fmt(s.crewHp.coerceAtLeast(0.0))} / ${fmt(cMax)} HP • deals ${fmt(Calc.crewDps(s))}/s")
 
-        if (s.respawn > 0) {
+        if (Calc.fighterCount(s) == 0) {
+            Text(
+                "No fighters assigned. Set a crew member's job to FIGHT to fly missions.",
+                color = Neon.Yellow,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        } else if (s.respawn > 0) {
             Text(
                 if (s.crewHp <= 0) "Repairing at the station…" else "Jumping to next target…",
                 color = Neon.Yellow,
@@ -188,11 +205,50 @@ private fun MemberDetails(vm: GameViewModel, s: GameState, i: Int) {
     val m = s.crew[i]
     Column {
         Spacer(Modifier.height(4.dp))
-        Text(
-            "DMG ${fmt(Calc.memberDps(s, i))}/s   HP ${fmt(Calc.memberHp(s, i))}",
-            color = Neon.Text,
-            fontSize = 12.sp,
-        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            JOB_NAMES.forEachIndexed { j, name ->
+                NeonButton(
+                    if (m.job == j) "■ $name" else name,
+                    color = if (m.job == j) Neon.Cyan else Neon.Dim,
+                    modifier = Modifier.weight(1f),
+                ) { vm.setJob(i, j) }
+            }
+        }
+        Dim(JOB_DESC[m.job], Modifier.padding(top = 2.dp))
+        Spacer(Modifier.height(4.dp))
+        when (m.job) {
+            JOB_FIGHT -> Text(
+                "DMG ${fmt(Calc.memberDps(s, i))}/s   HP ${fmt(Calc.memberHp(s, i))}",
+                color = Neon.Text,
+                fontSize = 12.sp,
+            )
+            JOB_MINE -> {
+                Text(
+                    "Mining ${ORES[m.ore].name}: ${fmt(Calc.mineRate(s, i))}/s",
+                    color = Color(ORES[m.ore].color),
+                    fontSize = 12.sp,
+                )
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    ORES.forEachIndexed { o, def ->
+                        val ok = Calc.oreUnlocked(s, o)
+                        NeonButton(
+                            if (ok) def.symbol else "??",
+                            color = if (m.ore == o) Color(def.color) else Neon.Dim,
+                            enabled = ok,
+                            modifier = Modifier.weight(1f),
+                        ) { vm.setOre(i, o) }
+                    }
+                }
+            }
+            else -> Text(
+                "Auto-scanning ${fmt(Calc.scansPerSec(s, i))}/s",
+                color = Neon.Text,
+                fontSize = 12.sp,
+            )
+        }
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for (slot in 0 until 3) {

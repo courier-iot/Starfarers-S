@@ -61,7 +61,7 @@ object SaveIO {
 
     fun toJson(s: GameState): JSONObject {
         val o = JSONObject()
-        o.put("v", 1)
+        o.put("v", 2)
         o.put("credits", fin(s.credits))
         o.put("data", fin(s.data))
         o.put("runCredits", fin(s.runCredits))
@@ -86,7 +86,7 @@ object SaveIO {
         s.crew.forEach { m ->
             val g = JSONArray()
             m.gear.forEach { item -> if (item == null) g.put(JSONObject.NULL) else g.put(gearToJson(item)) }
-            crew.put(JSONObject().put("u", m.unlocked).put("l", m.level).put("g", g))
+            crew.put(JSONObject().put("u", m.unlocked).put("l", m.level).put("g", g).put("job", m.job).put("ore", m.ore))
         }
         o.put("crew", crew)
 
@@ -97,6 +97,14 @@ object SaveIO {
         val res = JSONObject()
         s.research.forEach { (k, v) -> res.put(k, v) }
         o.put("research", res)
+
+        val ship = JSONObject()
+        s.shipUp.forEach { (k, v) -> ship.put(k, v) }
+        o.put("shipUp", ship)
+
+        val ore = JSONArray()
+        s.ore.forEach { ore.put(fin(it)) }
+        o.put("ore", ore)
         return o
     }
 
@@ -126,6 +134,8 @@ object SaveIO {
                     unlocked = mo.optBoolean("u", i == 0),
                     level = mo.optInt("l", 1).coerceAtLeast(1),
                     gear = gear,
+                    job = mo.optInt("job", JOB_FIGHT).coerceIn(0, JOB_NAMES.size - 1),
+                    ore = mo.optInt("ore", 0).coerceIn(0, ORES.size - 1),
                 )
             }
         }
@@ -145,6 +155,19 @@ object SaveIO {
                 research[k] = resObj.optInt(k, 0)
             }
         }
+
+        val shipObj = o.optJSONObject("shipUp")
+        val shipUp = HashMap<String, Int>()
+        if (shipObj != null) {
+            val keys = shipObj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                shipUp[k] = shipObj.optInt(k, 0)
+            }
+        }
+
+        val oreArr = o.optJSONArray("ore")
+        val ore = List(ORES.size) { i -> oreArr?.optDouble(i, 0.0) ?: 0.0 }
 
         val st = GameState(
             credits = o.optDouble("credits", 0.0),
@@ -166,6 +189,8 @@ object SaveIO {
             push = o.optBoolean("push", true),
             overclockCd = o.optDouble("overclockCd", 0.0),
             lastActive = o.optLong("lastActive", System.currentTimeMillis()),
+            ore = ore.map { if (it.isNaN()) 0.0 else it },
+            shipUp = shipUp,
         )
         return Logic.resetFight(st)
     }

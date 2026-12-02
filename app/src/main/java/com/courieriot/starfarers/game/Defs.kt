@@ -66,6 +66,91 @@ val BOSS_NAMES = listOf(
     "Pirate Admiral", "Hive Queen", "The Leviathan", "Null Sentinel", "Star Eater", "The Black Nebula",
 )
 
+// ---------- Star systems (v2) ----------
+
+data class SystemDef(
+    val name: String,
+    val first: Int,
+    val last: Int,
+    val color: Long,
+    val enemies: List<String>,
+    val guardian: String,
+    val ore: Int,
+    val blurb: String,
+)
+
+val SYSTEMS = listOf(
+    SystemDef(
+        "Asteroid Belt", 1, 25, 0xFFFF8A3D,
+        listOf("Space Pirate", "Rogue Drone", "Rock Mite", "Asteroid Wyrm", "Pirate Gunship"),
+        "Pirate Admiral Kresh", 0,
+        "Tumbling rocks, pirate dens, and rich iron veins.",
+    ),
+    SystemDef(
+        "Ice Moon", 26, 50, 0xFF8FE3FF,
+        listOf("Frost Crawler", "Cryo Drone", "Ice Wraith", "Glacier Hulk", "Snow Raider"),
+        "The Frozen Leviathan", 1,
+        "A frozen moon hiding cryo crystals under the ice.",
+    ),
+    SystemDef(
+        "Gas Giant", 51, 75, 0xFFC77DFF,
+        listOf("Storm Ray", "Hive Drone", "Ion Wraith", "Cloud Stalker", "Gas Siphoner"),
+        "Hive Queen Zyx", 2,
+        "Endless storms and floating hives. Helium-3 everywhere.",
+    ),
+    SystemDef(
+        "Uncharted Void", 76, Int.MAX_VALUE, 0xFFFF4D6D,
+        listOf("Void Crawler", "Rogue AI Core", "Xeno Stalker", "Null Drone", "Star Eater Spawn"),
+        "The Black Nebula", -1,
+        "Endless dark between the stars. New systems arrive in future updates.",
+    ),
+)
+
+fun systemIndexFor(sector: Int): Int {
+    for (i in SYSTEMS.indices) if (sector <= SYSTEMS[i].last) return i
+    return SYSTEMS.lastIndex
+}
+
+/** The last sector of every charted system is its Guardian, the gate to the next system. */
+fun isGuardian(sector: Int): Boolean =
+    SYSTEMS.dropLast(1).any { it.last == sector }
+
+data class OreDef(val name: String, val symbol: String, val color: Long, val mineMult: Double, val sellValue: Double)
+
+val ORES = listOf(
+    OreDef("Iron Ore", "Fe", 0xFFFF8A3D, 1.0, 4.0),
+    OreDef("Cryo Crystal", "Cr", 0xFF8FE3FF, 0.4, 40.0),
+    OreDef("Helium-3", "He", 0xFFC77DFF, 0.15, 400.0),
+)
+
+data class ShipUpDef(
+    val id: String,
+    val name: String,
+    val desc: String,
+    val ore: Int,
+    val baseCost: Double,
+    val growth: Double,
+    val max: Int,
+)
+
+/** Ship upgrades cost ore and are kept through Supernova. */
+val SHIP_UPGRADES = listOf(
+    ShipUpDef("s1", "Iron Hull", "+10% crew health per level", 0, 50.0, 1.45, 50),
+    ShipUpDef("s4", "Ore Scoops", "+10% mining speed per level", 0, 120.0, 1.55, 30),
+    ShipUpDef("s2", "Cryo Coolant", "+10% crew damage per level", 1, 30.0, 1.45, 50),
+    ShipUpDef("s3", "Helium Thrusters", "+10% mission credits & data per level", 2, 20.0, 1.45, 50),
+)
+
+const val JOB_FIGHT = 0
+const val JOB_MINE = 1
+const val JOB_SCAN = 2
+val JOB_NAMES = listOf("FIGHT", "MINE", "SCAN")
+val JOB_DESC = listOf(
+    "Flies missions with the rest of the fighters.",
+    "Mines ore from any system you've reached.",
+    "Runs the scanner on autopilot for credits and ◈.",
+)
+
 // ---------- Research ----------
 
 data class ResearchDef(

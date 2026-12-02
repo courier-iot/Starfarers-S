@@ -18,6 +18,8 @@ data class Member(
     val unlocked: Boolean = false,
     val level: Int = 1,
     val gear: List<Gear?> = listOf(null, null, null),
+    val job: Int = JOB_FIGHT,
+    val ore: Int = 0,
 )
 
 data class GameState(
@@ -48,6 +50,8 @@ data class GameState(
     val lastActive: Long = System.currentTimeMillis(),
     val log: List<String> = emptyList(),
     val newLoot: Boolean = false,
+    val ore: List<Double> = List(ORES.size) { 0.0 },
+    val shipUp: Map<String, Int> = emptyMap(),
 )
 
 data class TapResult(val value: Double, val crit: Boolean, val data: Double)
@@ -58,4 +62,5 @@ data class OfflineReport(
     val credits: Double,
     val data: Double,
     val efficiency: Double,
+    val ore: List<Double> = emptyList(),
 )

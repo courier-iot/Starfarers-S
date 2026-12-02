@@ -13,6 +13,8 @@ import kotlin.random.Random
 object Calc {
     fun r(s: GameState, id: String): Int = s.research[id] ?: 0
 
+    fun su(s: GameState, id: String): Int = s.shipUp[id] ?: 0
+
     fun ghostMult(s: GameState): Double = 1.0 + 0.10 * s.chips
     fun ocMult(s: GameState): Double = if (s.overclockLeft > 0) 2.0 else 1.0
 
@@ -100,8 +102,11 @@ object Calc {
         when (it.slot) { 1 -> it.bonus; 2 -> it.bonus * 0.5; else -> 0.0 }
     }
 
-    fun crewDpsMult(s: GameState): Double = (1.0 + 0.2 * r(s, "r1")) * (1.0 + 0.05 * s.chips) * ocMult(s)
-    fun crewHpMult(s: GameState): Double = (1.0 + 0.2 * r(s, "r2")) * (1.0 + 0.05 * s.chips)
+    fun crewDpsMult(s: GameState): Double =
+        (1.0 + 0.2 * r(s, "r1")) * (1.0 + 0.05 * s.chips) * (1.0 + 0.1 * su(s, "s2")) * ocMult(s)
+
+    fun crewHpMult(s: GameState): Double =
+        (1.0 + 0.2 * r(s, "r2")) * (1.0 + 0.05 * s.chips) * (1.0 + 0.1 * su(s, "s1"))
 
     fun memberDps(s: GameState, i: Int): Double {
         val m = s.crew[i]
@@ -115,21 +120,59 @@ object Calc {
         return 50.0 * m.level * CREW[i].hp * (1.0 + gearHpPct(m) / 100.0) * crewHpMult(s)
     }
 
-    fun crewDps(s: GameState): Double = s.crew.indices.sumOf { memberDps(s, it) }
-    fun crewMaxHp(s: GameState): Double = s.crew.indices.sumOf { memberHp(s, it) }
+    fun isFighter(s: GameState, i: Int): Boolean = s.crew[i].unlocked && s.crew[i].job == JOB_FIGHT
+    fun fighterCount(s: GameState): Int = s.crew.indices.count { isFighter(s, it) }
+    fun crewDps(s: GameState): Double = s.crew.indices.sumOf { if (isFighter(s, it)) memberDps(s, it) else 0.0 }
+    fun crewMaxHp(s: GameState): Double = s.crew.indices.sumOf { if (isFighter(s, it)) memberHp(s, it) else 0.0 }
+
+    // ----- Jobs: mining & auto-scanning -----
+    fun oreUnlocked(s: GameState, o: Int): Boolean =
+        o == 0 || SYSTEMS.any { it.ore == o && s.bestFloor >= it.first }
+
+    fun mineRate(s: GameState, i: Int): Double {
+        val m = s.crew[i]
+        if (!m.unlocked || m.job != JOB_MINE || !oreUnlocked(s, m.ore)) return 0.0
+        return 0.4 * m.level * ORES[m.ore].mineMult * (1.0 + 0.1 * su(s, "s4")) * (1.0 + 0.05 * s.chips)
+    }
+
+    fun oreRate(s: GameState, o: Int): Double =
+        s.crew.indices.sumOf { if (s.crew[it].ore == o) mineRate(s, it) else 0.0 }
+
+    fun scansPerSec(s: GameState, i: Int): Double {
+        val m = s.crew[i]
+        if (!m.unlocked || m.job != JOB_SCAN) return 0.0
+        return 0.5 + 0.05 * m.level
+    }
+
+    fun autoScanCredits(s: GameState): Double {
+        val rate = s.crew.indices.sumOf { scansPerSec(s, it) }
+        if (rate <= 0) return 0.0
+        return rate * tapValue(s) * (1.0 + critChance(s) * 9.0)
+    }
+
+    fun autoScanData(s: GameState): Double {
+        val rate = s.crew.indices.sumOf { scansPerSec(s, it) }
+        return rate * critChance(s) * critData(s)
+    }
+
+    fun shipUpCost(s: GameState, d: ShipUpDef): Double = d.baseCost * d.growth.pow(su(s, d.id))
+    fun oreSellValue(s: GameState, o: Int): Double = ORES[o].sellValue * ghostMult(s)
 
     fun levelCost(s: GameState, i: Int): Double = 10.0 * 1.18.pow(s.crew[i].level - 1)
 
-    fun isBoss(f: Int): Boolean = f % 10 == 0
-    fun enemyMaxHp(f: Int): Double = 40.0 * 1.15.pow(f - 1) * (if (isBoss(f)) 5.0 else 1.0)
-    fun enemyDps(f: Int): Double = 2.0 * 1.14.pow(f - 1) * (if (isBoss(f)) 2.0 else 1.0)
+    fun isBoss(f: Int): Boolean = f % 10 == 0 || isGuardian(f)
+    fun enemyMaxHp(f: Int): Double =
+        40.0 * 1.15.pow(f - 1) * (if (isGuardian(f)) 10.0 else if (isBoss(f)) 5.0 else 1.0)
+
+    fun enemyDps(f: Int): Double =
+        2.0 * 1.14.pow(f - 1) * (if (isGuardian(f)) 2.5 else if (isBoss(f)) 2.0 else 1.0)
 
     fun raidCredits(s: GameState, f: Int): Double =
         15.0 * 1.16.pow(f - 1) * (if (isBoss(f)) 5.0 else 1.0) *
-            (if (s.crew[3].unlocked) 1.5 else 1.0) * ghostMult(s)
+            (if (s.crew[3].unlocked) 1.5 else 1.0) * ghostMult(s) * (1.0 + 0.1 * su(s, "s3"))
 
     fun raidData(s: GameState, f: Int): Double =
-        2.0 * 1.1.pow(f - 1) * (if (isBoss(f)) 5.0 else 1.0) * (1.0 + 0.15 * r(s, "r4"))
+        2.0 * 1.1.pow(f - 1) * (if (isBoss(f)) 5.0 else 1.0) * (1.0 + 0.15 * r(s, "r4")) * (1.0 + 0.1 * su(s, "s3"))
 
     fun dropChance(s: GameState): Double =
         min(0.9, 0.20 + 0.03 * r(s, "r3") + (if (s.crew[2].unlocked) 0.10 else 0.0))
@@ -168,6 +211,8 @@ object Logic {
             Member(
                 unlocked = i == 0 || (i == 1 && chips >= 25),
                 gear = if (keepGear) keep!!.crew[i].gear else listOf(null, null, null),
+                job = keep?.crew?.get(i)?.job ?: JOB_FIGHT,
+                ore = keep?.crew?.get(i)?.ore ?: 0,
             )
         }
         val base = GameState(
@@ -181,14 +226,20 @@ object Logic {
             crew = crew,
             inventory = if (keepGear) keep!!.inventory else emptyList(),
             nextGearId = keep?.nextGearId ?: 1,
+            shipUp = keep?.shipUp ?: emptyMap(),
             lastActive = System.currentTimeMillis(),
         )
         return resetFight(base)
     }
 
-    fun enemyNameFor(f: Int): String =
-        if (Calc.isBoss(f)) BOSS_NAMES[((f / 10) - 1).mod(BOSS_NAMES.size)]
-        else ENEMY_NAMES[(f * 7).mod(ENEMY_NAMES.size)]
+    fun enemyNameFor(f: Int): String {
+        val sys = SYSTEMS[systemIndexFor(f)]
+        return when {
+            isGuardian(f) -> sys.guardian
+            Calc.isBoss(f) -> BOSS_NAMES[((f / 10) - 1).mod(BOSS_NAMES.size)]
+            else -> sys.enemies[(f * 7).mod(sys.enemies.size)]
+        }
+    }
 
     fun resetFight(s: GameState): GameState = s.copy(
         enemyHp = Calc.enemyMaxHp(s.floor),
@@ -208,7 +259,11 @@ object Logic {
 
     // ----- Tick -----
     fun tick(s: GameState, dt: Double, rnd: Random, ev: MutableList<Fx>? = null): GameState {
-        var st = earn(s, Calc.cps(s) * dt)
+        var st = earn(s, (Calc.cps(s) + Calc.autoScanCredits(s)) * dt)
+        st = st.copy(
+            data = st.data + Calc.autoScanData(s) * dt,
+            ore = List(ORES.size) { o -> st.ore.getOrElse(o) { 0.0 } + Calc.oreRate(s, o) * dt },
+        )
         st = st.copy(
             overclockLeft = max(0.0, st.overclockLeft - dt),
             overclockCd = max(0.0, st.overclockCd - dt),
@@ -223,6 +278,8 @@ object Logic {
         }
         val dps = Calc.crewDps(s)
         if (dps <= 0) return s
+        // Fresh fighters (e.g. just reassigned from mining) start at full health.
+        if (s.crewHp <= 0) return s.copy(crewHp = Calc.crewMaxHp(s))
         val ehp = s.enemyHp - dps * dt
         if (ehp <= 0) return win(s, rnd, ev)
         val chp = min(s.crewHp, Calc.crewMaxHp(s)) - Calc.enemyDps(s.floor) * dt
@@ -245,7 +302,11 @@ object Logic {
             if (g.rarity >= 2 || boss) st = log(st, "Sector $f loot: ${RARITIES[g.rarity]} ${g.name}")
             ev?.add(if (g.rarity >= 2) Fx.RARE else Fx.LOOT)
         }
-        if (boss) {
+        if (isGuardian(f)) {
+            val next = SYSTEMS[systemIndexFor(f + 1)]
+            st = log(st, "${s.enemyName} defeated! Jump route to ${next.name} unlocked.")
+            ev?.add(Fx.BOSS)
+        } else if (boss) {
             st = log(st, "Boss down! ${s.enemyName} in sector $f")
             ev?.add(Fx.BOSS)
         }
@@ -276,8 +337,11 @@ object Logic {
 
     fun rollGear(s: GameState, f: Int, rnd: Random): Gear {
         val slot = rnd.nextInt(3)
-        val weights = if (Calc.isBoss(f)) doubleArrayOf(0.0, 50.0, 30.0, 15.0, 5.0)
-        else doubleArrayOf(62.0, 25.0, 9.0, 3.3, 0.7)
+        val weights = when {
+            isGuardian(f) -> doubleArrayOf(0.0, 0.0, 60.0, 30.0, 10.0)
+            Calc.isBoss(f) -> doubleArrayOf(0.0, 50.0, 30.0, 15.0, 5.0)
+            else -> doubleArrayOf(62.0, 25.0, 9.0, 3.3, 0.7)
+        }
         val roll = rnd.nextDouble() * weights.sum()
         var acc = 0.0
         var rar = weights.size - 1
@@ -424,6 +488,37 @@ object Logic {
 
     fun togglePush(s: GameState): GameState = s.copy(push = !s.push, farmWins = 0)
 
+    fun setJob(s: GameState, i: Int, job: Int): GameState? {
+        val m = s.crew[i]
+        if (!m.unlocked || m.job == job || job !in JOB_NAMES.indices) return null
+        val st = s.copy(crew = s.crew.toMutableList().also { it[i] = m.copy(job = job) })
+        return st.copy(crewHp = min(st.crewHp, Calc.crewMaxHp(st)))
+    }
+
+    fun setOre(s: GameState, i: Int, ore: Int): GameState? {
+        val m = s.crew[i]
+        if (ore !in ORES.indices || m.ore == ore || !Calc.oreUnlocked(s, ore)) return null
+        return s.copy(crew = s.crew.toMutableList().also { it[i] = m.copy(ore = ore) })
+    }
+
+    fun buyShipUp(s: GameState, id: String): GameState? {
+        val d = SHIP_UPGRADES.firstOrNull { it.id == id } ?: return null
+        val lvl = Calc.su(s, id)
+        if (lvl >= d.max) return null
+        val c = Calc.shipUpCost(s, d)
+        val have = s.ore.getOrElse(d.ore) { 0.0 }
+        if (have < c) return null
+        val ore = s.ore.toMutableList().also { it[d.ore] = have - c }
+        return s.copy(ore = ore, shipUp = s.shipUp + (id to lvl + 1))
+    }
+
+    fun sellOre(s: GameState, o: Int): GameState? {
+        val amt = floor(s.ore.getOrElse(o) { 0.0 })
+        if (amt < 1) return null
+        val ore = s.ore.toMutableList().also { it[o] = it[o] - amt }
+        return earn(s, amt * Calc.oreSellValue(s, o)).copy(ore = ore)
+    }
+
     // ----- Research -----
     fun buyResearch(s: GameState, id: String): GameState? {
         val d = researchDef(id) ?: return null
@@ -468,7 +563,9 @@ object Logic {
         val secs = min(elapsed, cap)
         val eff = Calc.offlineEff(base)
 
-        val credits = Calc.cps(base) * secs * eff
+        val credits = (Calc.cps(base) + Calc.autoScanCredits(base)) * secs * eff
+        val scanData = Calc.autoScanData(base) * secs * eff
+        val oreGain = List(ORES.size) { o -> Calc.oreRate(base, o) * secs * eff }
 
         // Crew estimate: farm the current floor if the crew can beat it.
         var raidCredits = 0.0
@@ -485,11 +582,13 @@ object Logic {
             }
         }
         val totalCredits = credits + raidCredits
+        val totalData = raidData + scanData
         val st = earn(base, totalCredits).copy(
-            data = base.data + raidData,
+            data = base.data + totalData,
+            ore = List(ORES.size) { o -> base.ore.getOrElse(o) { 0.0 } + oreGain[o] },
             overclockCd = max(0.0, base.overclockCd - elapsed),
             lastActive = now,
         )
-        return Pair(resetFight(st), OfflineReport(elapsed, elapsed > cap, totalCredits, raidData, eff))
+        return Pair(resetFight(st), OfflineReport(elapsed, elapsed > cap, totalCredits, totalData, eff, oreGain))
     }
 }

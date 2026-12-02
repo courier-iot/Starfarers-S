@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -42,7 +43,9 @@ import com.courieriot.starfarers.game.CREW
 import com.courieriot.starfarers.game.Calc
 import com.courieriot.starfarers.game.GameState
 import com.courieriot.starfarers.game.OfflineReport
+import com.courieriot.starfarers.game.ORES
 import com.courieriot.starfarers.game.RESEARCH
+import com.courieriot.starfarers.game.SHIP_UPGRADES
 import com.courieriot.starfarers.game.TUTORIAL
 import com.courieriot.starfarers.game.fmt
 import com.courieriot.starfarers.game.fmtTime
@@ -53,6 +56,7 @@ private val TABS = listOf(
     TabDef("◎", "SCAN"),
     TabDef("▦", "STATION"),
     TabDef("✈", "CREW"),
+    TabDef("✵", "MAP"),
     TabDef("⌬", "LAB"),
     TabDef("✺", "NOVA"),
 )
@@ -60,6 +64,10 @@ private val TABS = listOf(
 private fun crewAlert(s: GameState): Boolean =
     s.newLoot || s.crew.indices.any { s.crew[it].unlocked && s.data >= Calc.levelCost(s, it) } ||
         CREW.indices.any { !s.crew[it].unlocked && s.credits >= CREW[it].unlockCost }
+
+private fun mapAlert(s: GameState): Boolean = SHIP_UPGRADES.any {
+    Calc.su(s, it.id) < it.max && s.ore.getOrElse(it.ore) { 0.0 } >= Calc.shipUpCost(s, it)
+}
 
 private fun labAlert(s: GameState): Boolean = RESEARCH.any {
     Calc.r(s, it.id) < it.max && Calc.researchUnlocked(s, it) && s.data >= Calc.researchCost(s, it)
@@ -86,8 +94,9 @@ fun App(vm: GameViewModel) {
                 TABS.forEachIndexed { i, t ->
                     val alert = when (i) {
                         2 -> crewAlert(s)
-                        3 -> labAlert(s)
-                        4 -> Calc.chipsOnReset(s) >= 1
+                        3 -> mapAlert(s)
+                        4 -> labAlert(s)
+                        5 -> Calc.chipsOnReset(s) >= 1
                         else -> false
                     }
                     NavigationBarItem(
@@ -127,7 +136,8 @@ fun App(vm: GameViewModel) {
                 0 -> HackScreen(vm)
                 1 -> CityScreen(vm)
                 2 -> CrewScreen(vm)
-                3 -> ResearchScreen(vm)
+                3 -> MapScreen(vm)
+                4 -> ResearchScreen(vm)
                 else -> GhostScreen(vm)
             }
         }
@@ -211,6 +221,9 @@ private fun OfflineDialog(r: OfflineReport, onDismiss: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 Text("+ ¢ ${fmt(r.credits)}", color = Neon.Yellow, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Text("+ ◈ ${fmt(r.data)}", color = Neon.Green, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                r.ore.forEachIndexed { o, amt ->
+                    if (amt >= 1) Text("+ ${ORES[o].symbol} ${fmt(amt)} ${ORES[o].name}", color = Color(ORES[o].color), fontSize = 14.sp)
+                }
                 Spacer(Modifier.height(8.dp))
                 Dim("Your station and crew ran at ${(r.efficiency * 100).toInt()}% efficiency on autopilot.")
             }

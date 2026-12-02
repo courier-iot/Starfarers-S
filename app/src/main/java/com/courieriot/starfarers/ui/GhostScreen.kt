@@ -70,7 +70,7 @@ fun GhostScreen(vm: GameViewModel) {
                 modifier = Modifier.fillMaxWidth(),
             ) { confirm = true }
             Spacer(Modifier.height(6.dp))
-            Dim("Resets credits, data, modules, bays, crew levels, research and sector. Keeps stardust, perks and stats.")
+            Dim("Resets credits, data, modules, bays, crew levels, research and sector. Keeps stardust, perks, ship upgrades, crew jobs and stats.")
         }
 
         SectionTitle("STARDUST PERKS")
