@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- back half of ring -->
+    <path android:fillColor="#00000000" android:strokeColor="#FFC77DFF" android:strokeWidth="3"
+        android:pathData="M28,58 A26,8 -15 0,1 80,44" />
+    <!-- planet -->
+    <path android:fillColor="#FF3DE0FF" android:pathData="M54,36 a16,16 0 1,1 -0.01,0 z" />
+    <path android:fillColor="#FF1E8FB8" android:pathData="M42,47 h24 v3 h-24 z M40,55 h28 v3 h-28 z M43,62 h22 v2.5 h-22 z" />
+    <!-- front half of ring -->
+    <path android:fillColor="#00000000" android:strokeColor="#FFC77DFF" android:strokeWidth="3"
+        android:pathData="M80,44 A26,8 -15 0,1 28,58" />
+    <!-- stars -->
+    <path android:fillColor="#FFFFD25A"
+        android:pathData="M30,30 l1.5,4 4,1.5 -4,1.5 -1.5,4 -1.5,-4 -4,-1.5 4,-1.5 z M78,72 l1.2,3 3,1.2 -3,1.2 -1.2,3 -1.2,-3 -3,-1.2 3,-1.2 z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M76,30 h2 v2 h-2 z M34,76 h2 v2 h-2 z M66,26 h1.5 v1.5 h-1.5 z" />
+</vector>
